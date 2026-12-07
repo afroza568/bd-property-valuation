@@ -1,0 +1,12 @@
+# Render Blueprint: New > Blueprint > connect this GitHub repo > Apply
+services:
+  - type: web
+    name: real-estate-price-prediction
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt && python -m ml.train --fast --if-needed
+    startCommand: gunicorn backend.app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 120
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
