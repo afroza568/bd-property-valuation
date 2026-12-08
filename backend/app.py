@@ -55,15 +55,19 @@ def init_db():
                 asking_price REAL NOT NULL,
                 seller_name TEXT NOT NULL,
                 phone TEXT NOT NULL,
+                delete_pin TEXT NOT NULL DEFAULT '1234',
                 role TEXT DEFAULT 'Owner',
                 description TEXT,
                 image_url TEXT,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         """)
+        try:
+            conn.execute("ALTER TABLE user_listings ADD COLUMN delete_pin TEXT NOT NULL DEFAULT '1234'")
+        except sqlite3.OperationalError:
+            pass
 
 init_db()
-
 
 # validation limits (also shown on the form)
 LIMITS = {"sqft": (300, 10_000), "bedrooms": (1, 8), "bathrooms": (1, 8)}
@@ -308,7 +312,7 @@ def handle_listings():
     if request.method == "GET":
         city = request.args.get("city", "").strip()
         location = request.args.get("location", "").strip()
-        query = "SELECT * FROM user_listings WHERE 1=1"
+        query = "SELECT id, title, city, location, sqft, bedrooms, bathrooms, asking_price, seller_name, phone, role, description, image_url, created_at FROM user_listings WHERE 1=1"
         params = []
         if city:
             query += " AND LOWER(city) = LOWER(?)"
@@ -323,13 +327,13 @@ def handle_listings():
             rows = conn.execute(query, params).fetchall()
             return jsonify({"ok": True, "listings": [dict(r) for r in rows]})
 
-    # POST: Save a new property listing
     data = request.form
     title = (data.get("title") or "").strip()
     city = (data.get("city") or "").strip()
     location = (data.get("location") or "").strip()
     seller_name = (data.get("seller_name") or "").strip()
     phone = (data.get("phone") or "").strip()
+    delete_pin = (data.get("delete_pin") or "").strip()
     role = (data.get("role") or "Owner").strip()
     description = (data.get("description") or "").strip()
 
@@ -341,8 +345,11 @@ def handle_listings():
     except ValueError:
         return error("Invalid numeric values provided.")
 
-    if not all([title, city, location, seller_name, phone]) or sqft <= 0 or asking_price <= 0:
-        return error("Please fill in all required fields.")
+    if not all([title, city, location, seller_name, phone, delete_pin]) or sqft <= 0 or asking_price <= 0:
+        return error("Please fill in all required fields including the 4-digit Secret PIN.")
+
+    if len(delete_pin) < 4:
+        return error("Secret PIN must be at least 4 characters.")
 
     image_url = ""
     if "image" in request.files:
@@ -357,12 +364,35 @@ def handle_listings():
     with sqlite3.connect(DB_PATH) as conn:
         cur = conn.execute("""
             INSERT INTO user_listings 
-            (title, city, location, sqft, bedrooms, bathrooms, asking_price, seller_name, phone, role, description, image_url)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """, (title, city, location, sqft, bedrooms, bathrooms, asking_price, seller_name, phone, role, description, image_url))
+            (title, city, location, sqft, bedrooms, bathrooms, asking_price, seller_name, phone, delete_pin, role, description, image_url)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (title, city, location, sqft, bedrooms, bathrooms, asking_price, seller_name, phone, delete_pin, role, description, image_url))
         new_id = cur.lastrowid
 
     return jsonify({"ok": True, "id": new_id, "message": "Property listed successfully!"}), 201
+
+
+@app.delete("/api/listings/<int:listing_id>")
+def delete_listing(listing_id):
+    payload = request.get_json(silent=True) or {}
+    pin = str(payload.get("pin") or "").strip()
+    if not pin:
+        return error("Secret PIN is required to delete this ad.", 400)
+
+    with sqlite3.connect(DB_PATH) as conn:
+        row = conn.execute("SELECT delete_pin, image_url FROM user_listings WHERE id = ?", (listing_id,)).fetchone()
+        if not row:
+            return error("Listing not found.", 404)
+        if row[0] != pin:
+            return error("Incorrect Secret PIN! Only the creator can delete this ad.", 403)
+        
+        if row[1]:
+            img_path = FRONTEND / row[1]
+            if img_path.is_file():
+                img_path.unlink(missing_ok=True)
+                
+        conn.execute("DELETE FROM user_listings WHERE id = ?", (listing_id,))
+    return jsonify({"ok": True, "message": "Listing deleted successfully."})
 
 
 # ------------------------------------------------------------- website -----
