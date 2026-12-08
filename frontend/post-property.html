@@ -102,6 +102,11 @@
         <label for="ad-desc">Additional Details (Optional)</label>
         <textarea id="ad-desc" name="description" rows="3" placeholder="Floor level, parking, lift, gas connection, handover status..." style="width:100%; padding:10px; border:1px solid #cbd5e1; border-radius:6px; font-family:inherit;"></textarea>
       </div>
+            <div class="field">
+        <label for="ad-pin">Secret PIN (To delete ad later) *</label>
+        <input id="ad-pin" name="delete_pin" type="password" inputmode="numeric" minlength="4" maxlength="6" placeholder="e.g. 1234 (Remember this PIN)" required>
+      </div>
+
 
       <button class="btn btn-primary btn-block" id="submit-ad-btn" type="submit">Publish Property Ad</button>
       <div id="ad-feedback" style="margin-top:14px;"></div>

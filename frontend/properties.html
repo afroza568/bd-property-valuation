@@ -13,7 +13,7 @@
     .prop-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 2px 6px rgba(0,0,0,0.04); }
     .prop-img { width: 100%; height: 190px; object-fit: cover; background: #f1f5f9; }
     .prop-body { padding: 16px; flex: 1; display: flex; flex-direction: column; }
-    .prop-badge { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 4px; background: #e4f2e6; color: #1e4620; margin-bottom: 8px; width: fit-content; }
+    .prop-badge { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 4px; background: #e4f2e6; color: #1e4620; width: fit-content; }
     .prop-price { font-size: 1.35rem; font-weight: 700; color: #1a202c; margin: 4px 0; }
     .prop-specs { font-size: 14px; color: #475569; margin: 8px 0; }
     .prop-footer { margin-top: auto; padding-top: 12px; border-top: 1px solid #f1f5f9; display: flex; justify-content: space-between; align-items: center; }
@@ -72,8 +72,28 @@
 <script src="js/config.js"></script>
 <script src="js/common.js" defer></script>
 <script>
+async function deleteAd(id) {
+  const isBn = localStorage.getItem("site_lang") === "bn";
+  const pin = prompt(isBn 
+    ? "বিজ্ঞাপনটি মুছে ফেলতে পোস্ট করার সময় দেওয়া গোপন PIN কোডটি লিখুন:" 
+    : "Enter your Secret PIN to delete this ad:");
+  if (!pin) return;
+
+  const r = await api(`/api/listings/${id}`, {
+    method: "DELETE",
+    body: JSON.stringify({ pin: pin.trim() })
+  });
+  if (!r.ok) {
+    alert(r.data.error || (isBn ? "ভুল পিন কোড! ডিলিট করা সম্ভব হয়নি।" : "Incorrect PIN! Could not delete listing."));
+    return;
+  }
+  alert(isBn ? "বিজ্ঞাপনটি সফলভাবে মুছে ফেলা হয়েছে!" : "Listing deleted successfully!");
+  loadListings($("#filter-area").value.trim());
+}
+
 async function loadListings(area = "") {
   const container = $("#listings-container");
+  const isBn = localStorage.getItem("site_lang") === "bn";
   const query = area ? `?location=${encodeURIComponent(area)}` : "";
   const r = await api("/api/listings" + query);
   if (!r.ok) {
@@ -83,9 +103,9 @@ async function loadListings(area = "") {
   const items = r.data.listings;
   if (!items.length) {
     container.innerHTML = `<div class="card" style="grid-column: 1 / -1; text-align:center; padding:40px;">
-      <h3>No properties listed yet</h3>
-      <p class="muted">Be the first to list an apartment for sale!</p>
-      <a href="post-property.html" class="btn btn-primary" style="margin-top:10px;">Post an Ad</a>
+      <h3>${isBn ? "এখনো কোনো ফ্ল্যাটের বিজ্ঞাপন দেওয়া হয়নি" : "No properties listed yet"}</h3>
+      <p class="muted">${isBn ? "প্রথম বিক্রেতা হিসেবে আপনার ফ্ল্যাটের বিজ্ঞাপন দিন!" : "Be the first to list an apartment for sale!"}</p>
+      <a href="post-property.html" class="btn btn-primary" style="margin-top:10px;">${isBn ? "বিজ্ঞাপন দিন" : "Post an Ad"}</a>
     </div>`;
     return;
   }
@@ -95,14 +115,17 @@ async function loadListings(area = "") {
     <div class="prop-card">
       <img class="prop-img" src="${p.image_url ? escapeHtml(p.image_url) : fallbackImg}" alt="${escapeHtml(p.title)}">
       <div class="prop-body">
-        <span class="prop-badge">${escapeHtml(p.role)} · ${escapeHtml(p.location)}, ${escapeHtml(p.city)}</span>
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+          <span class="prop-badge">${escapeHtml(p.role)} · ${escapeHtml(p.location)}, ${escapeHtml(p.city)}</span>
+          <button type="button" onclick="deleteAd(${p.id})" style="background:#fee2e2; color:#b91c1c; border:1px solid #fca5a5; border-radius:4px; padding:2px 8px; font-size:12px; cursor:pointer; font-weight:600;">${isBn ? "মুছুন" : "Delete"}</button>
+        </div>
         <h3 style="margin:0 0 6px; font-size:1.1rem;">${escapeHtml(p.title)}</h3>
         <div class="prop-price">${taka(p.asking_price)} <small style="font-size:13px; font-weight:400; color:#64748b;">(≈ ${inWords(p.asking_price)})</small></div>
         <div class="prop-specs">${groupBD(p.sqft)} sqft · ${p.bedrooms} Beds · ${p.bathrooms} Baths</div>
         ${p.description ? `<p class="muted" style="font-size:13px; margin:4px 0 12px;">${escapeHtml(p.description)}</p>` : ""}
         <div class="prop-footer">
           <div>
-            <div style="font-size:12px; color:#64748b;">Contact Seller</div>
+            <div style="font-size:12px; color:#64748b;">${isBn ? "বিক্রেতার সাথে যোগাযোগ" : "Contact Seller"}</div>
             <strong style="font-size:14px;">${escapeHtml(p.seller_name)}</strong>
           </div>
           <a href="tel:${escapeHtml(p.phone)}" class="btn btn-primary" style="padding:6px 12px; font-size:13px;">📞 ${escapeHtml(p.phone)}</a>
